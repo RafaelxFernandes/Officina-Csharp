@@ -1,0 +1,58 @@
+[
+  {
+    "$tipo": "auto",
+    "NumeroPorte": 2,
+    "NumeroRuote": 4,
+    "Targa": "A1",
+    "Marca": "Tuc Tuc",
+    "Anno": 2025,
+    "Alimentazione": "Benzina"
+  },
+  {
+    "$tipo": "auto",
+    "NumeroPorte": 5,
+    "NumeroRuote": 4,
+    "Targa": "A2",
+    "Marca": "Fiat",
+    "Anno": 2025,
+    "Alimentazione": "Diesel"
+  },
+  {
+    "$tipo": "moto",
+    "Cilindrata": 200,
+    "NumeroRuote": 2,
+    "Targa": "M1",
+    "Marca": "Yamaha",
+    "Anno": 1990,
+    "Alimentazione": "Benzina"
+  },
+  {
+    "$tipo": "moto",
+    "Cilindrata": 900,
+    "NumeroRuote": 2,
+    "Targa": "M2",
+    "Marca": "Ducati",
+    "Anno": 2025,
+    "Alimentazione": "Benzina"
+  },
+  {
+    "$tipo": "autoelettrica",
+    "LivelloBatteria": 100,
+    "NumeroPorte": 6,
+    "NumeroRuote": 4,
+    "Targa": "AE1",
+    "Marca": "Tesla",
+    "Anno": 2030,
+    "Alimentazione": "Elettrica"
+  },
+  {
+    "$tipo": "motoelettrica",
+    "LivelloBatteria": 100,
+    "Cilindrata": 5000,
+    "NumeroRuote": 2,
+    "Targa": "ME1",
+    "Marca": "E-Yamaha",
+    "Anno": 2035,
+    "Alimentazione": "Elettrica"
+  }
+]
