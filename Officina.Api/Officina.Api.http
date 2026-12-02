@@ -1,0 +1,66 @@
+# Richieste di prova per l'API dell'Officina (Passo 30).
+# 1. Avvia l'API:  dotnet run --project Officina.Api
+# 2. Con l'estensione "REST Client" di VS Code compare "Send Request" sopra ogni richiesta.
+# Le righe ### separano una richiesta dall'altra.
+
+@base = http://localhost:5088
+
+### Tutti i veicoli registrati
+GET {{base}}/veicoli
+
+### Registra un'auto -> 201 Created (la seconda volta: 409 Conflict)
+POST {{base}}/veicoli
+Content-Type: application/json
+
+{ "tipo": "auto", "targa": "A1", "marca": "Fiat", "anno": 2025, "alimentazione": "Diesel", "numeroPorte": 5 }
+
+### Registra una moto -> 201
+POST {{base}}/veicoli
+Content-Type: application/json
+
+{ "tipo": "moto", "targa": "M1", "marca": "Yamaha", "anno": 1990, "alimentazione": "Benzina", "cilindrata": 200 }
+
+### Registra un'auto elettrica -> 201
+POST {{base}}/veicoli
+Content-Type: application/json
+
+{ "tipo": "autoelettrica", "targa": "AE1", "marca": "Tesla", "anno": 2030, "numeroPorte": 4, "livelloBatteria": 30 }
+
+### Un veicolo -> 200
+GET {{base}}/veicoli/A1
+
+### Un veicolo che non esiste -> 404
+GET {{base}}/veicoli/ZZ9
+
+### Targa non valida -> 400
+POST {{base}}/veicoli
+Content-Type: application/json
+
+{ "tipo": "auto", "targa": "X", "marca": "Fiat", "anno": 2025, "alimentazione": "Diesel" }
+
+### Tipo sconosciuto -> 400
+POST {{base}}/veicoli
+Content-Type: application/json
+
+{ "tipo": "aereo", "targa": "AA1", "marca": "Boeing", "anno": 2025, "alimentazione": "Diesel" }
+
+### Alimentazione che non esiste nell'enum -> 400 (lo decide ASP.NET Core leggendo il JSON)
+POST {{base}}/veicoli
+Content-Type: application/json
+
+{ "tipo": "auto", "targa": "A9", "marca": "Fiat", "anno": 2025, "alimentazione": "Vapore" }
+
+### Totale del bollo -> 200
+GET {{base}}/bollo
+
+### Parcheggia A1 -> 200 (la seconda volta: 409, già nel garage)
+POST {{base}}/garage/A1
+
+### Veicoli nel garage -> 200
+GET {{base}}/garage
+
+### Fai uscire A1 dal garage -> 204 (la seconda volta: 404)
+DELETE {{base}}/garage/A1
+
+### Cancella A1 dall'archivio -> 204 (la seconda volta: 404)
+DELETE {{base}}/veicoli/A1

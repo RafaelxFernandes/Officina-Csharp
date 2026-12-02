@@ -1,6 +1,6 @@
 # Passo 26 — Covarianza e controvarianza (teoria)
 
-[← Passo 25](25-record-avanzati.md) · [Indice](README.md)
+[← Passo 25](25-record-avanzati.md) · [Indice](README.md) · [Passo 27 →](27-generic-host.md)
 
 **Dove si vede nell'Officina:** [Program.cs](../Program.cs) (`StampaGarage<T>`), [Parcheggio/Garage.cs](../Parcheggio/Garage.cs) (`Cerca`), [Estensioni/VeicoloEstensioni.cs](../Estensioni/VeicoloEstensioni.cs)
 
@@ -132,4 +132,4 @@ E `Garage<T>` è **invariante**: `Garage<Moto>` e `Garage<Veicolo>` restano due 
 
 ---
 
-[← Passo 25](25-record-avanzati.md) · [Indice](README.md)
+[← Passo 25](25-record-avanzati.md) · [Indice](README.md) · [Passo 27 →](27-generic-host.md)

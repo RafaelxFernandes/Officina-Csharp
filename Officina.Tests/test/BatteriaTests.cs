@@ -5,6 +5,32 @@ namespace Officina.Tests;
 
 public class BatteriaTests
 {
+    // --- Costruzione (Passo 30: il livello va da 0 a 100) ---
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(101)]
+    [InlineData(150)]
+    public void Costruttore_LivelloFuoriDa0A100_LanciaArgumentOutOfRangeException(int livello)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Batteria(livello));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(100)]
+    public void Costruttore_LivelloAiLimiti_EValido(int livello)
+    {
+        Assert.Equal(livello, new Batteria(livello).Livello);
+    }
+
+    [Fact]
+    public void AutoElettrica_LivelloNonValido_LanciaArgumentException()
+    {
+        // È quello che conta per l'API: una ArgumentException diventa 400
+        Assert.ThrowsAny<ArgumentException>(() => new AutoElettrica("AE1", "Tesla", 2030, 5, 150));
+    }
+
     // --- Ricarica (sincrona) ---
 
     [Fact]

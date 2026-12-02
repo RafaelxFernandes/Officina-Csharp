@@ -1,6 +1,6 @@
 # Guida al C# con il progetto Officina
 
-Questa guida raccoglie, **un passo per file**, tutto quello che è stato studiato costruendo il progetto **Officina**: un programma console che gestisce veicoli, garage, ricariche elettriche, bollo e archivio su file.
+Questa guida raccoglie, **un passo per file**, tutto quello che è stato studiato costruendo il progetto **Officina**: un programma console che gestisce veicoli, garage, ricariche elettriche, bollo e archivio (su file e poi su database), e che alla fine diventa anche un'API web.
 
 Ogni passo introduce **un concetto del linguaggio C#**, lo spiega da zero con un esempio generico (fuori dall'Officina) e poi mostra **dove e come è usato nel progetto**, con il codice copiato nel testo e il link al file vero.
 
@@ -8,7 +8,7 @@ Ogni passo introduce **un concetto del linguaggio C#**, lo spiega da zero con un
 
 - **Leggi i passi in ordine.** Ogni passo usa i concetti dei precedenti. Quando un passo richiama qualcosa di già visto, lo indica con *(Passo N)*.
 - **Tieni il progetto aperto accanto.** In VS Code apri un file `.md` e premi `Ctrl+Shift+V` per vederlo formattato. I link ai file `.cs` aprono il codice vero.
-- **Il codice copiato nei documenti** è quello del progetto **alla fine del Passo 26**. Se in futuro il codice cambierà, il documento resta comunque valido come spiegazione del concetto.
+- **Il codice copiato nei documenti** è quello del progetto **al momento in cui il passo è stato scritto** (dal Passo 1 al 26: alla fine del Passo 26). Se in futuro il codice cambierà, il documento resta comunque valido come spiegazione del concetto.
 - **Prova le cose.** Il modo migliore per ricordare è modificare il codice, lanciare `dotnet run` e guardare cosa succede.
 
 ## Comandi principali
@@ -20,6 +20,7 @@ Da eseguire nella cartella `Officina/` (quella con `Officina.csproj`):
 | `dotnet build` | Compila il progetto e mostra errori e avvisi |
 | `dotnet run` | Compila ed esegue `Program.cs` |
 | `dotnet test Officina.Tests` | Compila ed esegue tutti i test automatici (Passo 16) |
+| `dotnet run --project Officina.Api` | Avvia l'API web su `http://localhost:5088` (Passo 30); `Ctrl+C` per fermarla |
 
 In cima a [Program.cs](../Program.cs) c'è un **indice delle sezioni**: ogni riga chiama la funzione che mostra un passo (`MostraLinq(veicoli);`, `await MostraArchivio(veicoli);`, ...). Commenta le righe che non ti interessano per vedere solo l'output che ti serve.
 
@@ -27,8 +28,9 @@ In cima a [Program.cs](../Program.cs) c'è un **indice delle sezioni**: ogni rig
 
 ```
 Officina/
-├── Program.cs               punto di ingresso: crea i veicoli e chiama le sezioni "Mostra..."
-├── Officina.csproj          configurazione del progetto
+├── Program.cs               punto di ingresso: crea i veicoli, prepara il contenitore, chiama le sezioni "Mostra..."
+├── Officina.csproj          configurazione del progetto e pacchetti NuGet
+├── appsettings.json         impostazioni lette all'avvio (Passo 27)
 ├── Veicoli/                 namespace Officina.Veicoli
 │   ├── Veicolo.cs           classe astratta base
 │   ├── Auto.cs, Moto.cs     classi figlie
@@ -39,7 +41,8 @@ Officina/
 ├── Ricarica/                namespace Officina.Ricarica
 │   ├── IRicaricabile.cs     interfaccia
 │   ├── Batteria.cs          composizione, async, IAsyncEnumerable
-│   └── StazioneRicarica.cs  ricariche in parallelo (Task.WhenEach)
+│   ├── StazioneRicarica.cs  ricariche in parallelo (Task.WhenEach)
+│   └── CodaRicarica.cs      coda produttori/consumatori (Channel<T>)
 ├── Parcheggio/              namespace Officina.Parcheggio
 │   ├── Garage.cs            classe generica Garage<T>
 │   └── *Exception.cs        eccezioni personalizzate
@@ -52,6 +55,16 @@ Officina/
 │   └── Accettazione.cs      dependency injection
 ├── Estensioni/              namespace Officina.Estensioni
 │   └── VeicoloEstensioni.cs metodi di estensione
+├── Configurazione/          namespace Officina.Configurazione
+│   ├── OpzioniOfficina.cs   opzioni lette da appsettings.json
+│   └── ServiziOfficina.cs   AddOfficina: le registrazioni condivise da console e API
+├── Database/                namespace Officina.Database
+│   ├── OfficinaDbContext.cs come le classi diventano tabelle (EF Core)
+│   └── ArchivioDatabase.cs  IArchivioVeicoli su database SQLite
+├── Officina.Api/            progetto separato: l'API web (Passo 30)
+│   ├── Program.cs           gli endpoint
+│   ├── NuovoVeicolo.cs      il record della richiesta POST /veicoli
+│   └── Officina.Api.http    richieste di prova
 ├── Officina.Tests/          progetto separato con i test xUnit
 └── Guida/                   questa guida
 ```
@@ -103,6 +116,15 @@ Officina/
 | [24](24-sequenze-asincrone.md) | Sequenze asincrone | `IAsyncEnumerable`, `await foreach`, `Task.WhenEach` |
 | [25](25-record-avanzati.md) | Record avanzati, uguaglianza e ordinamento | `required`, `init`, `IEquatable<T>`, `IComparable<T>` |
 | [26](26-covarianza.md) | Covarianza e controvarianza (teoria) | `out T`, `in T` |
+
+### Dal programma all'applicazione
+
+| Passo | Argomento | Parole chiave |
+|---|---|---|
+| [27](27-generic-host.md) | Generic Host: dependency injection automatica, configurazione e log | `AddSingleton`, `AddTransient`, `IOptions<T>`, `ILogger<T>`, `appsettings.json` |
+| [28](28-database-ef-core.md) | Database con EF Core e SQLite | `DbContext`, `DbSet<T>`, LINQ → SQL, `IDbContextFactory<T>`, transazioni |
+| [29](29-concorrenza.md) | Concorrenza: thread-safety e code | `Task.Run`, race condition, `lock`, `Interlocked`, `Channel<T>` |
+| [30](30-api-minimal.md) | API web con ASP.NET Core Minimal API | `MapGet`/`MapPost`/`MapDelete`, `Results`, codici HTTP, file `.http` |
 
 ## Le regole che tornano sempre
 

@@ -10,6 +10,15 @@
   <ItemGroup>
     <Compile Remove="Officina.Tests\**" />
     <None Remove="Officina.Tests\**" />
+    <!-- Passo 30: anche l'API è un progetto separato. Content: i suoi .json non devono finire qui -->
+    <Compile Remove="Officina.Api\**" />
+    <None Remove="Officina.Api\**" />
+    <Content Remove="Officina.Api\**" />
+  </ItemGroup>
+  
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
   </ItemGroup>
 
 </Project>

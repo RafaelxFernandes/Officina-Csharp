@@ -8,6 +8,16 @@ public class Batteria
 
     public Batteria(int livelloIniziale)
     {
+        // Passo 30: le prove con l'API hanno trovato una batteria al 150%. Guard clause (Passo 9):
+        // ArgumentOutOfRangeException è una ArgumentException, quindi l'API risponde 400
+        if (livelloIniziale is < 0 or > 100)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(livelloIniziale),
+                livelloIniziale,
+                "Il livello della batteria deve essere tra 0 e 100.");
+        }
+
         Livello = livelloIniziale;
     }
 

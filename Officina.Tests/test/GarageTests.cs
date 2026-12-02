@@ -327,6 +327,110 @@ public class GarageTests
         Assert.False(lanciato);
     }
 
+    // --- Thread-safety (Passo 29) ---
+
+    [Fact]
+    public async Task TryAggiungi_2000InParallelo_EntranoEsattamenteICapienzaMassima()
+    {
+        var garage = new Garage<Veicolo>(500);
+        int accettati = 0;
+        int eccezioni = 0;
+
+        await Task.WhenAll(Enumerable.Range(0, 2000).Select(i => Task.Run(() =>
+        {
+            try
+            {
+                if (garage.TryAggiungi(NuovaAuto($"T{i}")))
+                {
+                    Interlocked.Increment(ref accettati);
+                }
+            }
+            catch (Exception)
+            {
+                Interlocked.Increment(ref eccezioni);
+            }
+        })));
+
+        Assert.Equal(500, garage.Numero);
+        Assert.Equal(500, accettati);   // nessun "true" a vuoto
+        Assert.Equal(0, eccezioni);     // nessun dizionario rovinato
+    }
+
+    [Fact]
+    public async Task Aggiungi_StessaTargaInParallelo_EntraUnoSolo()
+    {
+        var garage = new Garage<Veicolo>(10);
+        int entrati = 0;
+        int giaPresenti = 0;
+
+        await Task.WhenAll(Enumerable.Range(0, 100).Select(_ => Task.Run(() =>
+        {
+            try
+            {
+                garage.Aggiungi(NuovaAuto("A1"));
+                Interlocked.Increment(ref entrati);
+            }
+            catch (VeicoloGiaPresenteException)
+            {
+                Interlocked.Increment(ref giaPresenti);
+            }
+        })));
+
+        Assert.Equal(1, entrati);
+        Assert.Equal(99, giaPresenti);
+        Assert.Equal(1, garage.Numero);
+    }
+
+    [Fact]
+    public async Task Rimuovi_InParallelo_OgniVeicoloEsceUnaVoltaSola()
+    {
+        var garage = new Garage<Veicolo>(100);
+        for (int i = 0; i < 100; i++)
+        {
+            garage.Aggiungi(NuovaAuto($"T{i}"));
+        }
+        int uscite = 0;
+        garage.VeicoloUscito += v => Interlocked.Increment(ref uscite);
+
+        // Ogni targa viene rimossa da DUE thread: solo uno dei due deve riuscirci
+        await Task.WhenAll(Enumerable.Range(0, 200).Select(i => Task.Run(() => garage.Rimuovi($"T{i % 100}"))));
+
+        Assert.Equal(0, garage.Numero);
+        Assert.Equal(100, uscite);
+    }
+
+    [Fact]
+    public void Veicoli_RestituisceUnaCopia_NonCambiaSeIlGarageCambia()
+    {
+        var garage = new Garage<Veicolo>(3);
+        garage.Aggiungi(NuovaAuto("A1"));
+
+        var fotografia = garage.Veicoli;
+        garage.Aggiungi(NuovaAuto("A2"));
+
+        Assert.Single(fotografia);   // la copia è stata fatta prima della seconda aggiunta
+        Assert.Equal(2, garage.Numero);
+    }
+
+    [Fact]
+    public void Eventi_LanciatiFuoriDalLock_UnIscrittoPuoUsareIlGarageDaUnAltroThread()
+    {
+        // Se l'evento partisse DENTRO il lock, l'altro thread resterebbe bloccato ad aspettare
+        // il lock tenuto da questo thread, che a sua volta aspetta l'altro: un "deadlock"
+        var garage = new Garage<Veicolo>(3);
+        bool altroThreadHaRisposto = false;
+
+        garage.VeicoloEntrato += v =>
+        {
+            var lettura = Task.Run(() => garage.Numero);    // un ALTRO thread usa il garage
+            altroThreadHaRisposto = lettura.Wait(1000);     // aspetto al massimo 1 secondo
+        };
+
+        garage.Aggiungi(NuovaAuto("A1"));
+
+        Assert.True(altroThreadHaRisposto);
+    }
+
     [Fact]
     public void Eventi_NessunIscritto_IlGarageFunzionaLoStesso()
     {

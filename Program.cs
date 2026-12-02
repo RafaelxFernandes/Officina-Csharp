@@ -5,6 +5,15 @@ using Officina.Parcheggio;
 using Officina.Ricarica;
 using Officina.Servizi;
 using Officina.Veicoli;
+using Microsoft.Extensions.Configuration;      // GetConnectionString è un metodo di estensione: serve il suo namespace
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Microsoft.EntityFrameworkCore;
+using Officina.Configurazione;
+using Officina.Database;
+
 
 // =====================================================================
 // 1. Creazione veicoli
@@ -22,7 +31,32 @@ List<Veicolo> veicoli = [auto1, auto2, moto1, moto2, autoElettrica1, motoElettri
 
 
 // =====================================================================
-// 2. Sezioni da eseguire (commenta quelle che non ti servono)
+// 2. Contenitore di dependency injection (Passo 27)
+// =====================================================================
+var builder = Host.CreateApplicationBuilder(args);   // legge anche appsettings.json e prepara i log
+
+// Fase 1 - REGISTRARE: "quando qualcuno chiede X, ecco come crearlo"
+// Passo 30: le registrazioni (opzioni, database, archivio, garage, coda, accettazione) sono in
+// Configurazione/ServiziOfficina.cs, condivise con l'API. Prima dei Passi 28-30 erano scritte qui una per una.
+// (Passo 27, archivio su file JSON: AddSingleton<IArchivioVeicoli>(sp => new ArchivioVeicoli(...PercorsoArchivio)))
+builder.Services.AddOfficina(builder.Configuration);
+
+// Fase 2 - COSTRUIRE: da qui le registrazioni sono chiuse
+using var host = builder.Build();
+
+// Fase 3 - CHIEDERE: le sezioni ricevono "servizi" e chiedono quello che serve con GetRequiredService<X>()
+IServiceProvider servizi = host.Services;
+
+// Crea il database (il file officina.db e la tabella Veicoli) se non esiste ancora
+var fabbricaDb = servizi.GetRequiredService<IDbContextFactory<OfficinaDbContext>>();
+await using (var db = await fabbricaDb.CreateDbContextAsync())
+{
+    await db.Database.EnsureCreatedAsync();
+}
+
+
+// =====================================================================
+// 3. Sezioni da eseguire (commenta quelle che non ti servono)
 // =====================================================================
 MostraRicarica(veicoli);                        // Passi 3-5: polimorfismo e interfacce
 await MostraRicaricaAsync();                    // Passo 15:  async
@@ -33,15 +67,18 @@ MostraUguaglianza();                            // Passo 12:  Equals, ==, record
 MostraBollo(veicoli);                           // Passo 13:  enum e pattern matching
 MostraDizionario(veicoli);                      // Passo 18:  Dictionary
 await MostraArchivio(veicoli);                  // Passo 19:  JSON su file
-await MostraAccettazione(veicoli);              // Passo 20:  interfacce e dependency injection
+await MostraAccettazione(veicoli, servizi);     // Passo 20:  interfacce e dependency injection
 MostraEventi();                                 // Passo 21:  delegati, Func/Action ed eventi
 MostraEstensioni(veicoli);                      // Passo 22:  metodi di estensione e yield return
 await MostraAnnullamento();                     // Passo 23:  CancellationToken
 await MostraRicaricaProgressiva();              // Passo 24:  IAsyncEnumerable e await foreach
 MostraProprietari(veicoli);                     // Passo 25:  record avanzati, IEquatable, IComparable
+MostraHost(servizi);                            // Passo 27:  Generic Host
+await MostraDatabase(servizi);                  // Passo 28:  EF Core e SQLite
+await MostraConcorrenza(servizi);               // Passo 29:  lock, thread-safety e Channel
 
 // =====================================================================
-// 3. Sezioni
+// 4. Sezioni
 // =====================================================================
 
 // --- Passi 3-5: polimorfismo e interfacce ---
@@ -422,12 +459,11 @@ static async Task MostraArchivio(List<Veicolo> veicoli)
     Console.WriteLine($"ReferenceEquals: {ReferenceEquals(originale, caricato)}");
 }
 
-// --- Passo 20: interfacce e dependency injection ---
-static async Task MostraAccettazione(List<Veicolo> veicoli)
+// --- Passo 20: interfacce e dependency injection (dal Passo 27 è il contenitore a creare Accettazione) ---
+static async Task MostraAccettazione(List<Veicolo> veicoli, IServiceProvider servizi)
 {
     Titolo("Accettazione");
-    IArchivioVeicoli archivio = new ArchivioVeicoli("accettazione.json");
-    var accettazione = new Accettazione(archivio);
+    var accettazione = servizi.GetRequiredService<Accettazione>();   // archivio e logger li mette il contenitore
 
     foreach (var v in veicoli)
     {
@@ -716,6 +752,145 @@ static void MostraProprietari(List<Veicolo> veicoli)
     // rossi.Telefono = "000";                                                      // ❌ CS8852: init solo alla creazione
 }
 
+// --- Passo 27: Generic Host ---
+static void MostraHost(IServiceProvider servizi)
+{
+    Titolo("Configurazione letta da appsettings.json");
+    var opzioni = servizi.GetRequiredService<IOptions<OpzioniOfficina>>().Value;
+    Console.WriteLine($"  PercorsoArchivio: {opzioni.PercorsoArchivio}");
+    Console.WriteLine($"  CapienzaGarage:   {opzioni.CapienzaGarage}");
+
+    Titolo("Durata dei servizi");
+    var garage1 = servizi.GetRequiredService<Garage<Veicolo>>();
+    var garage2 = servizi.GetRequiredService<Garage<Veicolo>>();
+    Console.WriteLine($"  Garage (singleton), stesso oggetto? {ReferenceEquals(garage1, garage2)}");
+
+    var accettazione1 = servizi.GetRequiredService<Accettazione>();
+    var accettazione2 = servizi.GetRequiredService<Accettazione>();
+    Console.WriteLine($"  Accettazione (transient), stesso oggetto? {ReferenceEquals(accettazione1, accettazione2)}");
+}
+
+// --- Passo 28: database con EF Core e SQLite ---
+static async Task MostraDatabase(IServiceProvider servizi)
+{
+    var fabbrica = servizi.GetRequiredService<IDbContextFactory<OfficinaDbContext>>();
+    await using var db = await fabbrica.CreateDbContextAsync();   // una "sessione" con il database
+
+    // La tabella che EF Core ha ricavato dalle classi (una sola per tutti i tipi di veicolo)
+    Titolo("La tabella creata da EF Core");
+    Console.WriteLine(db.Database.GenerateCreateScript().Trim());   // Trim: toglie le righe vuote in fondo
+
+    // LINQ sul DbSet: non scorre una lista in memoria, diventa una query SQL eseguita dal database
+    var motoRecenti = db.Veicoli
+        .OfType<Moto>()                 // solo le Moto (e figlie): condizione sulla colonna Tipo
+        .Where(m => m.Anno > 2000)
+        .OrderBy(m => m.Targa);         // il database non garantisce l'ordine: se serve, lo chiedo
+
+    Titolo("L'SQL generato dalla query LINQ");
+    Console.WriteLine(motoRecenti.ToQueryString());   // mostra l'SQL SENZA eseguirlo
+
+    Titolo("Moto dopo il 2000, lette dal database");
+    List<Moto> risultato = await motoRecenti.AsNoTracking().ToListAsync();   // QUI la query parte
+    foreach (var moto in risultato)
+    {
+        Console.WriteLine($"  {moto.GetType().Name,-14} {moto}");
+    }
+}
+
+// --- Passo 29: concorrenza (lock, thread-safety e Channel) ---
+static async Task MostraConcorrenza(IServiceProvider servizi)
+{
+    // a) 8 thread incrementano lo stesso contatore 100.000 volte ciascuno: il risultato giusto è 800.000
+    Titolo("a) Race condition su un contatore (8 thread x 100.000)");
+    const int thread = 8;
+    const int giri = 100_000;
+
+    int senzaProtezione = 0;
+    await Task.WhenAll(Enumerable.Range(0, thread).Select(_ => Task.Run(() =>
+    {
+        for (int i = 0; i < giri; i++)
+        {
+            senzaProtezione++;   // leggi + aggiungi 1 + riscrivi: due thread possono leggere lo stesso valore
+        }
+    })));
+
+    int conInterlocked = 0;
+    await Task.WhenAll(Enumerable.Range(0, thread).Select(_ => Task.Run(() =>
+    {
+        for (int i = 0; i < giri; i++)
+        {
+            Interlocked.Increment(ref conInterlocked);   // le tre operazioni in un colpo solo
+        }
+    })));
+
+    int conLock = 0;
+    var blocco = new Lock();
+    await Task.WhenAll(Enumerable.Range(0, thread).Select(_ => Task.Run(() =>
+    {
+        for (int i = 0; i < giri; i++)
+        {
+            lock (blocco)   // un thread alla volta
+            {
+                conLock++;
+            }
+        }
+    })));
+
+    Console.WriteLine($"  ++ senza protezione:   {senzaProtezione,9:N0}");
+    Console.WriteLine($"  Interlocked.Increment: {conInterlocked,9:N0}");
+    Console.WriteLine($"  lock:                  {conLock,9:N0}");
+
+    // b) 2000 thread provano a entrare in un garage da 500 posti.
+    // Con il lock in Garage: esattamente 500 entrati, 500 "true", nessuna eccezione
+    Titolo("b) 2000 TryAggiungi in parallelo su un garage da 500");
+    var garage = new Garage<Veicolo>(500);
+    int accettati = 0;
+    int eccezioni = 0;
+
+    await Task.WhenAll(Enumerable.Range(0, 2000).Select(i => Task.Run(() =>
+    {
+        try
+        {
+            if (garage.TryAggiungi(new Auto($"T{i}", "Prova", 2020, 5, Alimentazione.Benzina)))
+            {
+                Interlocked.Increment(ref accettati);   // anche i contatori del test devono essere sicuri!
+            }
+        }
+        catch (Exception)
+        {
+            Interlocked.Increment(ref eccezioni);
+        }
+    })));
+
+    Console.WriteLine($"  Veicoli nel garage: {garage.Numero}");
+    Console.WriteLine($"  TryAggiungi = true: {accettati}");
+    Console.WriteLine($"  Eccezioni:          {eccezioni}");
+
+    // c) Coda di ricarica: il produttore accoda 6 auto, 2 colonnine le ricaricano.
+    // Con capienza 2 il produttore deve ASPETTARE quando la coda è piena: guarda i millisecondi
+    var coda = servizi.GetRequiredService<CodaRicarica>();
+    Titolo($"c) Coda di ricarica: capienza {coda.Capienza}, 2 colonnine");
+
+    var cronometro = System.Diagnostics.Stopwatch.StartNew();
+    Task<List<string>> colonnine = coda.AvviaColonnineAsync(2);   // SENZA await: devono lavorare mentre accodo
+
+    foreach (var livello in new[] { 80, 60, 90, 40, 70, 90 })
+    {
+        await coda.AccodaAsync(new AutoElettrica($"C{livello}", "Tesla", 2030, 5, livello));   // aspetta se la coda è piena
+        Console.WriteLine($"  {cronometro.ElapsedMilliseconds,5} ms  accodata un'auto al {livello}%");
+    }
+
+    coda.Chiudi();                                // non arriva più nessuno
+    List<string> messaggi = await colonnine;      // aspetto che le colonnine svuotino la coda
+
+    Console.WriteLine($"  {cronometro.ElapsedMilliseconds,5} ms  coda svuotata. Riepilogo, in ordine di completamento:");
+    foreach (var messaggio in messaggi)
+    {
+        Console.WriteLine($"    {messaggio}");
+    }
+}
+
+
 // [████████░░]  80%  -> 10 caselle, una ogni 10%
 static string Barra(int livello)
 {
@@ -725,7 +900,7 @@ static string Barra(int livello)
 
 
 // =====================================================================
-// 4. Funzioni di supporto
+// 5. Funzioni di supporto
 // =====================================================================
 
 static void Titolo(string testo)
